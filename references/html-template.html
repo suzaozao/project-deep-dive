@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{TITLE}} — Project Deep Dive</title>
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #1a1a2e; --bg2: #f5f5f7; --border: #e0e0e0;
+      --nav-bg: #1a1a2e; --nav-fg: #e0e0e0; --nav-active: #4fc3f7;
+      --link: #1565c0; --mermaid-bg: #f8f9fa;
+      --table-head: #e3f2fd; --table-stripe: #fafafa; --search-bg: #fff;
+    }
+    [data-theme="dark"] {
+      --bg: #1a1a2e; --fg: #e0e0e0; --bg2: #16213e; --border: #333;
+      --nav-bg: #0f0f23; --nav-fg: #ccc; --nav-active: #4fc3f7;
+      --link: #64b5f6; --mermaid-bg: #16213e;
+      --table-head: #1e3a5f; --table-stripe: #1c1c3a; --search-bg: #16213e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, sans-serif;
+      background: var(--bg); color: var(--fg); line-height: 1.7;
+    }
+    /* 导航栏 */
+    nav {
+      background: var(--nav-bg); color: var(--nav-fg); padding: 0 24px;
+      display: flex; align-items: center; gap: 4px; position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,0,0,.15); flex-wrap: wrap;
+    }
+    nav .brand { font-weight: 700; font-size: 15px; margin-right: 16px; padding: 12px 0; white-space: nowrap; }
+    nav a {
+      color: var(--nav-fg); text-decoration: none; padding: 12px 10px; font-size: 13px;
+      border-bottom: 2px solid transparent; transition: .2s;
+    }
+    nav a:hover { color: var(--nav-active); }
+    nav a.active { color: var(--nav-active); border-bottom-color: var(--nav-active); }
+    nav .spacer { flex: 1; }
+    nav button {
+      background: none; border: 1px solid var(--nav-fg); color: var(--nav-fg);
+      padding: 4px 12px; border-radius: 4px; cursor: pointer; font-size: 13px;
+    }
+    nav button:hover { border-color: var(--nav-active); color: var(--nav-active); }
+    /* 内容区 */
+    main { max-width: 1100px; margin: 0 auto; padding: 32px 24px 80px; }
+    h1 { font-size: 28px; margin-bottom: 8px; }
+    h2 { font-size: 20px; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+    h3 { font-size: 16px; margin: 24px 0 8px; }
+    p, li { font-size: 15px; margin-bottom: 8px; }
+    a { color: var(--link); }
+    /* Mermaid 图 */
+    .diagram-wrapper {
+      background: var(--mermaid-bg); border: 1px solid var(--border);
+      border-radius: 8px; margin: 16px 0; position: relative;
+    }
+    .diagram-desc { font-size: 14px; color: var(--fg); opacity: .8; padding: 16px 24px 0; }
+    .diagram-toolbar {
+      display: flex; align-items: center; gap: 6px; padding: 8px 24px;
+      border-bottom: 1px solid var(--border); user-select: none;
+    }
+    .diagram-toolbar button {
+      background: var(--bg); border: 1px solid var(--border); color: var(--fg);
+      width: 32px; height: 32px; border-radius: 4px; cursor: pointer;
+      font-size: 16px; display: flex; align-items: center; justify-content: center;
+      transition: .15s;
+    }
+    .diagram-toolbar button:hover { border-color: var(--nav-active); color: var(--nav-active); }
+    .diagram-toolbar .zoom-label { font-size: 12px; color: var(--fg); opacity: .6; min-width: 40px; text-align: center; }
+    .diagram-viewport {
+      overflow: auto; padding: 24px; cursor: grab; max-height: 80vh;
+    }
+    .diagram-viewport:active { cursor: grabbing; }
+    .diagram-viewport .mermaid svg { max-width: none !important; }
+    .diagram-viewport .mermaid { transform-origin: 0 0; transition: transform .15s ease; }
+    /* 全屏遮罩 */
+    .diagram-fullscreen {
+      position: fixed; inset: 0; z-index: 9999; background: var(--bg);
+      display: flex; flex-direction: column;
+    }
+    .diagram-fullscreen .diagram-toolbar { flex-shrink: 0; padding: 8px 16px; }
+    .diagram-fullscreen .diagram-viewport { flex: 1; max-height: none; }
+    /* 目录 */
+    .toc { background: var(--bg2); border-radius: 8px; padding: 16px 24px; margin: 16px 0; }
+    .toc-title { font-weight: 700; margin-bottom: 8px; }
+    .toc a { display: block; padding: 3px 0; font-size: 14px; }
+    /* 表格（接口清单页） */
+    .search-box {
+      width: 100%; padding: 10px 16px; font-size: 15px; border: 1px solid var(--border);
+      border-radius: 6px; margin: 16px 0; background: var(--search-bg); color: var(--fg);
+      font-family: inherit;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 16px 0; }
+    th { background: var(--table-head); padding: 10px 12px; text-align: left; font-weight: 600; position: sticky; top: 48px; }
+    td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    tr:nth-child(even) { background: var(--table-stripe); }
+    /* 首页卡片 */
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 24px 0; }
+    .card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 20px; text-decoration: none; color: var(--fg); transition: .2s;
+    }
+    .card:hover { border-color: var(--nav-active); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,.1); }
+    .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .card p { font-size: 13px; opacity: .7; margin: 0; }
+  </style>
+</head>
+<body>
+  <nav>
+    <span class="brand">🔍 Project Deep Dive</span>
+    <a href="index.html" id="nav-index">首页</a>
+    <a href="01-architecture-overview.html" id="nav-01">架构总览</a>
+    <a href="02-entity-relationship.html" id="nav-02">实体关系</a>
+    <a href="03-state-machines.html" id="nav-03">状态机</a>
+    <a href="04-core-flows.html" id="nav-04">核心流程</a>
+    <a href="05-api-inventory.html" id="nav-05">接口清单</a>
+    <span class="spacer"></span>
+    <button onclick="toggleTheme()" id="theme-btn">🌙 深色</button>
+  </nav>
+  <main>
+    {{CONTENT}}
+  </main>
+  <script>
+    // 主题切换
+    function getPreferredTheme() {
+      const saved = localStorage.getItem('pdd-theme');
+      if (saved) return saved;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      document.getElementById('theme-btn').textContent = t === 'dark' ? '☀️ 浅色' : '🌙 深色';
+      localStorage.setItem('pdd-theme', t);
+      // 重新渲染 Mermaid
+      if (window.mermaid) {
+        document.querySelectorAll('.mermaid[data-processed]').forEach(el => {
+          el.removeAttribute('data-processed');
+          el.innerHTML = el.getAttribute('data-original') || el.textContent;
+        });
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: t === 'dark' ? 'dark' : 'default',
+          securityLevel: 'loose',
+          maxTextSize: 90000,
+          flowchart: { useMaxWidth: false },
+          sequence: { useMaxWidth: false },
+          er: { useMaxWidth: false },
+          state: { useMaxWidth: false }
+        });
+        mermaid.run();
+      }
+    }
+    function toggleTheme() {
+      applyTheme(getPreferredTheme() === 'dark' ? 'light' : 'dark');
+    }
+    // 导航高亮
+    (function() {
+      const page = location.pathname.split('/').pop() || 'index.html';
+      const id = 'nav-' + (page.startsWith('0') ? page.substring(0, 2) : 'index');
+      const el = document.getElementById(id);
+      if (el) el.classList.add('active');
+    })();
+    // 保存原始 Mermaid 内容（用于主题切换重渲染）
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('.mermaid').forEach(el => {
+        el.setAttribute('data-original', el.textContent);
+      });
+    });
+    // 表格搜索（接口清单页用）
+    function filterTable(input) {
+      const q = input.value.toLowerCase();
+      document.querySelectorAll('table tbody tr').forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    }
+
+    // 图表缩放/平移/全屏
+    function initDiagramControls() {
+      document.querySelectorAll('.diagram-wrapper').forEach(wrapper => {
+        const mermaidEl = wrapper.querySelector('.mermaid');
+        if (!mermaidEl) return;
+
+        // 包裹：toolbar + viewport
+        const viewport = document.createElement('div');
+        viewport.className = 'diagram-viewport';
+        mermaidEl.parentNode.insertBefore(viewport, mermaidEl);
+        viewport.appendChild(mermaidEl);
+
+        const toolbar = document.createElement('div');
+        toolbar.className = 'diagram-toolbar';
+        toolbar.innerHTML =
+          '<button class="zoom-in" title="放大">＋</button>' +
+          '<button class="zoom-out" title="缩小">－</button>' +
+          '<span class="zoom-label">100%</span>' +
+          '<button class="zoom-fit" title="适合屏幕">⊞</button>' +
+          '<button class="zoom-reset" title="原始大小">1:1</button>' +
+          '<button class="fullscreen-btn" title="全屏查看">⛶</button>';
+        wrapper.insertBefore(toolbar, viewport);
+
+        let scale = 1;
+        const label = toolbar.querySelector('.zoom-label');
+        const setScale = (s) => {
+          scale = Math.max(0.1, Math.min(5, s));
+          mermaidEl.style.transform = 'scale(' + scale + ')';
+          label.textContent = Math.round(scale * 100) + '%';
+        };
+        toolbar.querySelector('.zoom-in').onclick = () => setScale(scale * 1.25);
+        toolbar.querySelector('.zoom-out').onclick = () => setScale(scale / 1.25);
+        toolbar.querySelector('.zoom-reset').onclick = () => setScale(1);
+        toolbar.querySelector('.zoom-fit').onclick = () => {
+          const svg = mermaidEl.querySelector('svg');
+          if (!svg) return;
+          const svgW = svg.getBoundingClientRect().width / scale;
+          const vpW = viewport.clientWidth - 48;
+          setScale(vpW / svgW);
+        };
+
+        // 全屏
+        toolbar.querySelector('.fullscreen-btn').onclick = () => {
+          const isFS = wrapper.classList.toggle('diagram-fullscreen');
+          toolbar.querySelector('.fullscreen-btn').textContent = isFS ? '✕' : '⛶';
+          document.body.style.overflow = isFS ? 'hidden' : '';
+        };
+
+        // 鼠标拖拽平移
+        let dragging = false, startX, startY, scrollL, scrollT;
+        viewport.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button,a,input')) return;
+          dragging = true; startX = e.clientX; startY = e.clientY;
+          scrollL = viewport.scrollLeft; scrollT = viewport.scrollTop;
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (!dragging) return;
+          viewport.scrollLeft = scrollL - (e.clientX - startX);
+          viewport.scrollTop = scrollT - (e.clientY - startY);
+        });
+        window.addEventListener('mouseup', () => { dragging = false; });
+
+        // 滚轮缩放（Ctrl/Meta + wheel）
+        viewport.addEventListener('wheel', (e) => {
+          if (!e.ctrlKey && !e.metaKey) return;
+          e.preventDefault();
+          setScale(scale * (e.deltaY < 0 ? 1.1 : 0.9));
+        }, { passive: false });
+      });
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      // Mermaid 渲染完成后再初始化控件（延迟一帧等 SVG 生成）
+      setTimeout(initDiagramControls, 500);
+    });
+  </script>
+  <script>{{MERMAID_JS}}</script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: getPreferredTheme() === 'dark' ? 'dark' : 'default',
+      securityLevel: 'loose',
+      maxTextSize: 90000,
+      flowchart: { useMaxWidth: false },
+      sequence: { useMaxWidth: false },
+      er: { useMaxWidth: false },
+      state: { useMaxWidth: false }
+    });
+    applyTheme(getPreferredTheme());
+  </script>
+</body>
+</html>
